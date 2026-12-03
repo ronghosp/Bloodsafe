@@ -276,6 +276,8 @@ optgroup option{color:var(--ink);font-size:15px}
 .p-void{background:var(--surface-2);color:var(--muted);border-color:var(--line);
   text-decoration:line-through;text-decoration-thickness:1px}
 .p-react{background:var(--crit-soft);color:var(--crit)}
+.p-late{background:var(--warn-soft);color:var(--warn)}
+.devcode{font-family:var(--mono);font-weight:700;letter-spacing:.12em}
 .tag{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:600;padding:2px 7px;
   border-radius:5px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
 .abo{display:inline-grid;place-items:center;min-width:34px;height:24px;border-radius:6px;
@@ -479,7 +481,7 @@ td.nw{white-space:nowrap}
       ถ้าเปิดไฟล์นี้เดี่ยว ๆ จะทำงานเป็นตัวอย่างพร้อมข้อมูลจำลอง
    ═══════════════════════════════════════════════════════════ */
 /** ต้องตรงกับ APP_VERSION ในไฟล์ Code.gs — ถ้าไม่ตรงจะขึ้นแถบเตือนบนหน้าจอ */
-var UI_VERSION = "2.6";
+var UI_VERSION = "2.7";
 /**
  * รูปแบบข้อมูลที่หน้าเว็บนี้อ่านได้
  * 3 = รับข้อมูลทั้งชุดเป็นข้อความ JSON ก้อนเดียว
@@ -498,7 +500,7 @@ var LIVE = VIA_GAS || REMOTE;
 
 /** แนบรูปแบบข้อมูลที่หน้าเว็บนี้อ่านได้ไปกับทุกคำขอ */
 function withPv(payload){
-  var o = {pv: PROTOCOL};
+  var o = {pv: PROTOCOL, did: deviceId()};
   if (payload) for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k)) o[k] = payload[k];
   return o;
 }
@@ -529,6 +531,27 @@ function fixArrays(v){
   return v;
 }
 
+/** รหัสเครื่อง — สุ่มครั้งเดียวแล้วจำไว้ใน localStorage ของเบราว์เซอร์นี้
+ *  admin อนุมัติรหัสนี้ครั้งเดียว ถ้าล้างข้อมูลเบราว์เซอร์ / เปลี่ยนเบราว์เซอร์ ต้องขออนุมัติใหม่ */
+function deviceId(){
+  var id = store("bs_device");
+  if (!id || id.length < 16) {
+    try { id = crypto.randomUUID(); }
+    catch(e){ id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); }
+    store("bs_device", id);
+  }
+  return id;
+}
+function deviceCode(){ return String(deviceId()).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase(); }
+function deviceLabel(){
+  var ua = navigator.userAgent || "";
+  var os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" :
+           /Mac/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "อื่น ๆ";
+  var br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" :
+           /Safari\//.test(ua) ? "Safari" : "เบราว์เซอร์อื่น";
+  return os + " · " + br;
+}
+
 /** ข้อความจากระบบเราเป็นภาษาไทยเสมอ ถ้าเจอข้อความอื่นแปลว่าเป็นปัญหาการเชื่อมต่อ */
 function friendlyErr(m){
   m = String(m == null ? "" : m);
@@ -538,7 +561,7 @@ function friendlyErr(m){
 
 /** ผลที่ได้จาก Code.gs → ข้อมูลพร้อมใช้ (ใช้ร่วมกันทั้งแบบ google.script.run และแบบ fetch) */
 function unwrapResult(r, res, rej){
-  if (!r || !r.ok) return rej(new Error(friendlyErr(r && r.error)));
+  if (!r || !r.ok) { var er = new Error(friendlyErr(r && r.error)); er.code = r && r.code; return rej(er); }
   if (typeof r.json === "string") {
     try { res(JSON.parse(r.json)); }
     catch(err){ rej(new Error("อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้ — กรุณาลองใหม่")); }
@@ -696,6 +719,12 @@ var ROLE_ACTIONS = {
 };
 
 var demoToken = null, demoMv = 1;
+var DEMO_DEVICES = [
+  {deviceId:"a1b2c3d4-0000-4000-8000-000000000001", code:"A1B2C3", label:"PC เคาน์เตอร์พยาบาล Ward", unit:"Ward",
+   status:"APPROVED", requestedBy:"ward01", requestedAt:"2026-11-01T08:10:00", approvedBy:"admin", lastUser:"ward01", lastSeen:"2026-11-28T07:55:00"},
+  {deviceId:"f9e8d7c6-0000-4000-8000-000000000002", code:"F9E8D7", label:"Windows · Chrome", unit:"LR",
+   status:"PENDING", requestedBy:"lr01", requestedAt:"2026-11-28T09:02:00", approvedBy:"", lastUser:"lr01", lastSeen:"2026-11-28T09:02:00"}
+];
 /* บันทึกการแก้ไขในโหมดตัวอย่าง — มีตัวอย่างไว้ให้เห็นรูปแบบตั้งแต่เปิดหน้าแรก */
 var DEMO_LOG = [
   {ts:"2026-09-11T09:12:00", user:"admin", action:"editPatient", bagId:"", sheet:"Patients",
@@ -720,6 +749,7 @@ function demoHandle(action, p){
     demoToken = u.username;
     return {token:u.username, user:u, mustChangePin:false};
   }
+  if (action === "logout") { demoToken = null; return {out:true}; }
   var me = DEMO_USERS.filter(function(x){ return x.username === (demoToken || store("bs_token")); })[0];
   if (!me) throw new Error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่");
   var units = (me.role==="admin"||me.role==="lab") ? null : [me.unit];
@@ -746,8 +776,15 @@ function demoHandle(action, p){
         return {username:u.username,name:u.name,role:u.role,unit:u.unit,active:true}; }),
       allStaff: DEMO_STAFF.map(function(x){
         return {name:x.name,unit:x.unit,job:x.job,active:true}; }),
-      log: DEMO_LOG.slice().reverse()
+      log: DEMO_LOG.slice().reverse(),
+      devices: DEMO_DEVICES
     };
+  }
+  if (action === "saveDevice") {
+    if (me.role !== "admin") throw new Error('บทบาท "'+me.role+'" ไม่มีสิทธิ์ทำรายการนี้');
+    DEMO_DEVICES.forEach(function(d){ if (d.deviceId === p.deviceId) {
+      if (p.status) d.status = p.status; if (p.label != null) d.label = p.label; if (p.unit != null) d.unit = p.unit; } });
+    return {devices: DEMO_DEVICES};
   }
   if (action === "logPage") {
     if (me.role !== "admin") throw new Error('บทบาท "'+me.role+'" ไม่มีสิทธิ์ทำรายการนี้');
@@ -1081,6 +1118,7 @@ function unpackBag(a){
                  startD:t[19]||"", endD:t[20]||""};
   var q = a[12];
   if (q) b.ret = {at:q[0], reason:q[1], by:q[2], labReceiver:q[3], tempBack:q[4], cond:q[5], note:q[6]};
+  if (a[13]) b.late = a[13];   // [[ขั้นตอน, ชั่วโมงที่ช้า], ...] — บันทึกย้อนหลัง
   return b;
 }
 function normBag(x){
@@ -1138,6 +1176,8 @@ function applyBoot(d){
   if (d.currentFy) S.currentFy = d.currentFy;
   if (d.fyList && d.fyList.length) S.fyList = d.fyList;
   S.user = d.user;
+  if (d.idleMin) S.idleMin = Number(d.idleMin);
+  if (d.pinMin) S.pinMin = Number(d.pinMin);
   S.lastSync = Date.now();
   if (d.mustChangePin) S.modal = {type:"pin"};   // ยังใช้รหัสเริ่มต้น — ต้องเปลี่ยนก่อนจึงจะเห็นข้อมูล
   saveCache();
@@ -1353,6 +1393,8 @@ function viewLogin(){
       '<div class="field"><label for="lp">รหัสผ่าน (PIN)</label>' +
         '<input id="lp" type="password" autocomplete="current-password" inputmode="numeric" placeholder="••••"></div>' +
       '<div class="err">'+esc(S.loginErr)+'</div>' +
+      (LIVE ? '<div class="hint" style="text-align:center;margin:-4px 0 10px'+(S.loginDev?';color:var(--warn);font-weight:600':'')+'">' +
+        'รหัสเครื่องนี้ <span class="devcode">'+esc(deviceCode())+'</span></div>' : '') +
       '<button class="btn block" data-act="login">เข้าสู่ระบบ</button>' +
       '<div style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:10px">BloodSafe v'+esc(UI_VERSION)+'</div>' +
       (LIVE ? '' :
@@ -1502,6 +1544,7 @@ function pageDash(){
   var pending = live.filter(function(x){ return x.status==="ISSUED"; });
   var rate = done.length ? (react.length/done.length*100).toFixed(1) : "0.0";
   var retRate = b.length ? (returned.length/b.length*100).toFixed(1) : "0.0";
+  var late = b.filter(function(x){ return !!x.late; });
   var totalCc = done.reduce(function(s,x){ return s + (Number(x.tx && x.tx.volume)||0); }, 0);
 
   var byComp = {}, byUnit = {}, byDx = {};
@@ -1538,6 +1581,8 @@ function pageDash(){
     kpi("k-warn", "กำลังให้เลือด", running.length, "ราย", "รอปิดถุง") +
     kpi("k-crit", "อัตราการเกิดปฏิกิริยา", rate, "%", react.length+" จาก "+done.length+" ถุง") +
     kpi("", "อัตราการคืนถุงเลือด", retRate, "%", returned.length+" ถุงคืน Lab") +
+    kpi(late.length ? "k-warn" : "", "บันทึกย้อนหลัง", b.length ? (late.length/b.length*100).toFixed(1) : "0.0", "%",
+        late.length+" ถุง · คีย์ช้าเกิน "+backdateH()+" ชม.") +
   '</div>' +
 
   (alerts.length ?
@@ -1916,6 +1961,11 @@ function dtCell(d, tm, sameAs){
          '<div class="dt-t">'+esc(tm||"—")+'</div>';
 }
 
+/** บันทึกย้อนหลัง: "เริ่มให้เลือด คีย์ช้า 30 ชม. · ปิดถุง คีย์ช้า 26 ชม." */
+function lateText(b){
+  return (b.late || []).map(function(x){ return x[0] + " คีย์ช้า " + x[1] + " ชม."; }).join(" · ");
+}
+function backdateH(){ return Number(S.D && S.D.config && S.D.config.backdateHours) || 24; }
 function recordList(list){
   if (!list.length) return '<div class="empty">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</div>';
   return '' +
@@ -1930,6 +1980,7 @@ function recordList(list){
         (t.start ? ' · '+esc(fmtSpan(t)) : '') + '</div>' +
       '<div class="row-foot"><span class="pill '+st.cls+'">'+st.label+'</span>' +
         (t.reaction ? '<span class="pill p-react">มีปฏิกิริยา</span>' : '') +
+        (b.late ? '<span class="pill p-late" title="'+esc(lateText(b))+'">ย้อนหลัง</span>' : '') +
         (t.dx ? '<span class="tag">'+esc(t.dx)+'</span>' : '') + '</div></div>';
   }).join("") + '</div>' +
 
@@ -1948,7 +1999,8 @@ function recordList(list){
       '<td>'+(t.end ? dtCell(t.endD, t.end, t.startD)
                     : (b.tx ? '<span class="dt-t">ยังไม่ปิดถุง</span>' : '<span class="dt-t">—</span>'))+'</td>' +
       '<td>'+(t.reaction?'<span class="pill p-react">มี</span>':(b.tx?'<span class="pill p-done">ไม่มี</span>':"—"))+'</td>' +
-      '<td><span class="pill '+st.cls+'">'+st.label+'</span></td>' +
+      '<td><span class="pill '+st.cls+'">'+st.label+'</span>' +
+        (b.late ? ' <span class="pill p-late" title="'+esc(lateText(b))+'">ย้อนหลัง</span>' : '') + '</td>' +
       '<td><button class="btn sm quiet" data-act="detail" data-id="'+esc(b.id)+'">ดู</button></td></tr>';
   }).join("") + '</tbody></table></div>';
 }
@@ -1961,6 +2013,7 @@ function pageRegistry(){
   if (f.comp) list = list.filter(function(b){ return b.comp===f.comp; });
   if (f.status) list = list.filter(function(b){ return b.status===f.status; });
   if (f.react==="1") list = list.filter(function(b){ return b.tx && b.tx.reaction; });
+  if (f.late==="1") list = list.filter(function(b){ return !!b.late; });
   list.sort(function(a,b){ return String(b.issuedAt).localeCompare(String(a.issuedAt)); });
   var shown = list.slice(0, S.limit);
 
@@ -1978,6 +2031,8 @@ function pageRegistry(){
     '</select></div>' +
     '<div class="field"><label for="f-react">ปฏิกิริยา</label><select id="f-react"><option value="">ทั้งหมด</option>' +
       '<option value="1"'+(f.react==="1"?" selected":"")+'>เฉพาะที่มีปฏิกิริยา</option></select></div>' +
+    '<div class="field"><label for="f-late">การบันทึก</label><select id="f-late"><option value="">ทั้งหมด</option>' +
+      '<option value="1"'+(f.late==="1"?" selected":"")+'>เฉพาะบันทึกย้อนหลัง</option></select></div>' +
     '<div class="field"><label for="f-fy">ปีงบประมาณ</label><select id="f-fy">' +
       (S.fyList||[]).map(function(x){
         return '<option value="'+x+'"'+((!S.allFy && Number(S.fy)===Number(x))?" selected":"")+'>'+x+'</option>'; }).join("") +
@@ -2042,6 +2097,55 @@ function pageReact(){
 /* ═══════════════════════════════════════════════════════════
    13. ตั้งค่าระบบ
    ═══════════════════════════════════════════════════════════ */
+/** เครื่องที่ลงทะเบียน — เครื่องที่รออนุมัติขึ้นก่อน */
+var DEV_ST = {PENDING:{t:"รออนุมัติ", c:"p-transfusing"}, APPROVED:{t:"อนุมัติแล้ว", c:"p-done"}, REVOKED:{t:"เพิกถอน", c:"p-returned"}};
+function devicesCard(){
+  var list = ((S.admin && S.admin.devices) || []).slice();
+  var rank = {PENDING:0, APPROVED:1, REVOKED:2};
+  list.sort(function(a,b){ return (rank[a.status]||9) - (rank[b.status]||9); });
+  var pend = list.filter(function(d){ return d.status === "PENDING"; }).length;
+  var mine = deviceId();
+  var btns = function(d){
+    return (d.status !== "APPROVED" ? '<button class="btn sm" data-act="devSet" data-id="'+esc(d.deviceId)+'" data-st="APPROVED">อนุมัติ</button> ' : '') +
+      (d.status !== "REVOKED" && d.deviceId !== mine ? '<button class="btn sm quiet" data-act="devSet" data-id="'+esc(d.deviceId)+'" data-st="REVOKED">เพิกถอน</button> ' : '') +
+      '<button class="btn sm quiet" data-act="devEdit" data-id="'+esc(d.deviceId)+'">ตั้งชื่อ</button>';
+  };
+  var who = function(d){ return esc(d.label || "—") + (d.deviceId === mine ? ' <span class="tag">เครื่องนี้</span>' : ''); };
+  return '<section class="card"><div class="card-h"><h2>เครื่องที่ใช้งานระบบ</h2><span class="note">ชีต Devices</span>' +
+    (pend ? '<span class="pill p-transfusing">รออนุมัติ '+pend+'</span>' : '') + '</div>' +
+  '<div class="card-b">' +
+    '<div class="hint" style="margin-bottom:10px">เข้าระบบได้เฉพาะเครื่องที่อนุมัติแล้ว — ตรวจให้ตรงกับ "รหัสเครื่อง" ที่ขึ้นใต้ปุ่มเข้าสู่ระบบของเครื่องนั้น · ' +
+      'ล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเบราว์เซอร์ต้องอนุมัติใหม่ · เพิกถอนแล้วเครื่องนั้นหลุดจากระบบทันที</div>' +
+    (!list.length ? '<div class="empty">ยังไม่มีเครื่องลงทะเบียน</div>' :
+    '<div class="rows narrow-only">' + list.map(function(d){
+      var st = DEV_ST[d.status] || DEV_ST.PENDING;
+      return '<div class="row-c"><div class="row-top"><div class="nm"><span class="devcode">'+esc(d.code)+'</span></div>' +
+        '<span class="pill '+st.c+'">'+st.t+'</span></div>' +
+        '<div class="row-sub"><span>'+who(d)+'</span><span>'+esc(d.unit)+'</span><span class="mono">'+esc(d.lastUser)+'</span></div>' +
+        '<div class="row-sub mono" style="font-size:12px">ใช้ล่าสุด '+esc(fmtDT(d.lastSeen))+'</div>' +
+        '<div class="row-foot">'+btns(d)+'</div></div>';
+    }).join("") + '</div>' +
+    '<div class="tablewrap wide-only"><table class="narrow"><thead><tr><th>รหัสเครื่อง</th><th>ชื่อเครื่อง</th>' +
+      '<th>หน่วยงาน</th><th>ขอโดย</th><th>ใช้ล่าสุด</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
+      list.map(function(d){
+        var st = DEV_ST[d.status] || DEV_ST.PENDING;
+        return '<tr><td><span class="devcode">'+esc(d.code)+'</span></td><td>'+who(d)+'</td><td>'+esc(d.unit)+'</td>' +
+          '<td class="mono">'+esc(d.requestedBy)+'</td>' +
+          '<td class="mono nw">'+esc(fmtDT(d.lastSeen))+' · '+esc(d.lastUser)+'</td>' +
+          '<td><span class="pill '+st.c+'">'+st.t+'</span></td><td class="nw">'+btns(d)+'</td></tr>';
+      }).join("") + '</tbody></table></div>') +
+  '</div></section>';
+}
+function setDevice(id, payload){
+  payload.deviceId = id;
+  busy(true);
+  return rpc("saveDevice", payload).then(function(d){
+    if (S.admin) S.admin.devices = d.devices;
+    S.modal = null; busy(false); paint();
+    toast(payload.status === "APPROVED" ? "อนุมัติเครื่องแล้ว" : payload.status === "REVOKED" ? "เพิกถอนเครื่องแล้ว" : "บันทึกแล้ว");
+  }).catch(function(e){ busy(false); toast(e.message, true); });
+}
+
 function pageAdmin(){
   var users = (S.admin && S.admin.users) || [];
   return '' +
@@ -2052,6 +2156,8 @@ function pageAdmin(){
   '<div class="alert a-info">'+ICON.gear+'<div><b>แก้ไขข้อมูลได้ทุกอย่างจากหน้านี้</b> ไม่ต้องเปิด Google Sheet — ' +
     'ทั้งทะเบียนผู้ป่วย เจ้าหน้าที่ ผู้ใช้งาน ค่าตั้งต้น และถุงเลือดย้อนหลัง (เปิดจากทะเบียนการให้เลือด) ' +
     'ทุกการแก้ไขต้องระบุเหตุผล และถูกบันทึกไว้ว่าใครแก้ช่องไหน จากค่าอะไรเป็นค่าอะไร</div></div>' +
+
+  devicesCard() +
 
   '<section class="card"><div class="card-h"><h2>ผู้ใช้งานระบบ</h2><span class="note">ชีต Users</span>' +
     '<div class="spacer"></div><button class="btn sm" data-act="newUser">เพิ่มผู้ใช้</button></div>' +
@@ -2248,11 +2354,26 @@ function viewModal(){
       '</div></div></div>';
   }
 
+  if (m.type === "device") {
+    var dv = (((S.admin&&S.admin.devices)||[]).filter(function(x){ return x.deviceId===m.id; })[0]) || {};
+    return '<div class="overlay" data-act="closeModal"><div class="modal" data-stop="1">' +
+      head(ICON.gear, "เครื่อง " + (dv.code||"")) +
+      '<div class="modal-b">' +
+        '<div class="field"><label for="dv-label">ชื่อเครื่อง</label>' +
+          '<input id="dv-label" maxlength="80" value="'+esc(dv.label||"")+'" placeholder="เช่น PC เคาน์เตอร์พยาบาล Ward"></div>' +
+        '<div class="field"><label for="dv-unit">หน่วยงาน</label><select id="dv-unit">' +
+          opt(["—"].concat(cfg("units")), dv.unit) + '</select></div>' +
+        '<div class="actions"><button class="btn" data-act="devSave" data-id="'+esc(dv.deviceId||"")+'">บันทึก</button>' +
+        '<button class="btn ghost" data-act="closeModal">ยกเลิก</button></div>' +
+      '</div></div></div>';
+  }
+
   if (m.type === "pin") {
     return '<div class="overlay" data-act="closeModal"><div class="modal" data-stop="1">' +
       head(ICON.key, "เปลี่ยนรหัสผ่าน") +
       '<div class="modal-b">' +
-        '<div class="field"><label for="p-new">รหัสผ่านใหม่ (อย่างน้อย 4 ตัว)</label>' +
+        '<div class="hint" style="margin-bottom:10px">อย่างน้อย '+(S.pinMin||6)+' หลัก · ห้ามเลขซ้ำทั้งชุด (111111) หรือเลขเรียง (123456)</div>' +
+        '<div class="field"><label for="p-new">รหัสผ่านใหม่</label>' +
           '<input id="p-new" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
         '<div class="field"><label for="p-new2">ยืนยันรหัสผ่านใหม่</label>' +
           '<input id="p-new2" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
@@ -2278,7 +2399,7 @@ function viewModal(){
         '<div class="field"><label for="u-unit">หน่วยงาน</label><select id="u-unit">' +
           opt(["—","Lab"].concat(cfg("units")), u.unit) + '</select></div>' +
         '<div class="field"><label for="u-pin">รหัสผ่าน'+(isNew?"":" (เว้นว่างหากไม่เปลี่ยน)")+'</label>' +
-          '<input id="u-pin" type="password" inputmode="numeric" placeholder="'+(isNew?"1234":"••••")+'"></div>' +
+          '<input id="u-pin" type="password" inputmode="numeric" placeholder="'+(isNew?"เว้นว่าง = 1234 ให้ผู้ใช้ตั้งเอง":"••••")+'"></div>' +
         '<div class="field"><label for="u-active">สถานะ</label><select id="u-active">' +
           '<option value="1"'+(u.active?" selected":"")+'>ใช้งาน</option>' +
           '<option value="0"'+(!u.active?" selected":"")+'>ปิดการใช้งาน</option></select></div>' +
@@ -2540,6 +2661,7 @@ function viewModal(){
         '<dt>จ่ายจาก Lab</dt><dd>'+esc(fmtDT(b.issuedAt))+' โดย '+esc(b.labIssuer)+'</dd>' +
         '<dt>ผู้ไปรับเลือด</dt><dd>'+esc(b.carrier)+' · อุณหภูมิก่อนส่ง '+esc(b.tempOut)+'°C</dd>' +
         '<dt>หน่วยงาน</dt><dd>'+esc(b.unit)+'</dd>' +
+        (b.late ? '<dt>บันทึกย้อนหลัง</dt><dd><span class="pill p-late">ย้อนหลัง</span> '+esc(lateText(b))+'</dd>' : '') +
         (b.tx ?
           '<dt>อุณหภูมิที่รับมา</dt><dd>'+esc(t.tempIn)+'°C</dd>' +
           '<dt>ข้อบ่งชี้</dt><dd>'+esc(t.dx)+'</dd>' +
@@ -2597,17 +2719,20 @@ function doLogin(){
   S.loginUser = u; S.loginErr = "";
   if (!u || !p) { S.loginErr = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"; return paint(); }
   busy(true);
-  rpc("login", {username:u, pin:p}).then(function(d){
+  rpc("login", {username:u, pin:p, dlabel:deviceLabel()}).then(function(d){
     store("bs_token", d.token);
+    if (d.idleMin) S.idleMin = Number(d.idleMin);
+    if (d.pinMin) S.pinMin = Number(d.pinMin);
+    S.lastAct = Date.now(); S.loginDev = false;
     clearCache(); S.mv = ""; S.D = null; S.admin = null; S.allLoaded = false; S.days = 120;
     return rpc("bootstrap", {mv:""}).then(function(D){
       applyBoot(D);
       S.page = (D.pages||["dash"])[0];
       busy(false); S.loginErr = ""; paint(); startAutoSync();
       if (d.mustChangePin) { S.modal = {type:"pin"}; paint();
-        toast("กรุณาเปลี่ยนรหัสผ่านเริ่มต้นเพื่อความปลอดภัย", true); }
+        toast("กรุณาตั้งรหัสผ่านใหม่อย่างน้อย " + (S.pinMin||6) + " หลักก่อนใช้งาน", true); }
     });
-  }).catch(function(e){ busy(false); S.loginErr = e.message; paint(); });
+  }).catch(function(e){ busy(false); S.loginErr = e.message; S.loginDev = e.code === "DEVICE"; paint(); });
 }
 
 /**
@@ -2620,6 +2745,7 @@ function doLogin(){
 function refresh(opts){
   opts = opts || {};
   var req = {mv:S.mv};
+  if (opts.bg) req.bg = 1;   // ดึงข้อมูลอัตโนมัติเบื้องหลัง — ไม่นับเป็นการใช้งาน (ไม่ต่ออายุเซสชัน)
   if (opts.allFy) req.allFy = true;
   else req.fy = opts.fy || S.fy || 0;
   if (opts.bg) { S.syncing = true; syncPill(); } else busy(true);
@@ -2672,6 +2798,7 @@ function agoText(){
 }
 
 function logout(){
+  if (LIVE && store("bs_token")) rpc("logout", {}).catch(function(){});   // ปิดเซสชันฝั่ง server ด้วย
   store("bs_token", null);
   clearCache();
   S.D = null; S.user = null; S.admin = null; S.page = "dash"; S.modal = null; S.editBag = null;
@@ -2741,12 +2868,13 @@ function saveReturn(id){
 }
 
 function savePin(){
-  var a = $("#p-new").value, b = $("#p-new2").value;
-  if (a.length < 4) return toast("รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร", true);
+  var a = $("#p-new").value, b = $("#p-new2").value, min = S.pinMin || 6;
+  if (a.length < min) return toast("รหัสผ่านต้องมีอย่างน้อย " + min + " ตัว", true);
   if (a !== b) return toast("รหัสผ่านทั้งสองช่องไม่ตรงกัน", true);
   if (a === "1234") return toast("ห้ามใช้ 1234 เป็นรหัสผ่าน กรุณาตั้งรหัสใหม่", true);
   busy(true);
-  rpc("changePin", {pin:a}).then(function(){
+  rpc("changePin", {pin:a}).then(function(d){
+    if (d && d.token) store("bs_token", d.token);   // token ใหม่ที่พ้นสถานะ "ต้องเปลี่ยนรหัส"
     busy(false); S.modal = null; paint(); toast("เปลี่ยนรหัสผ่านเรียบร้อย");
     refresh({});   // โหลดข้อมูลเต็ม (กรณีเพิ่งเปลี่ยนจากรหัสเริ่มต้น)
   }).catch(function(e){ busy(false); toast(e.message, true); });
@@ -3044,6 +3172,9 @@ document.addEventListener("click", function(e){
     case "pin": openModal({type:"pin"}); return;
     case "savePin": savePin(); return;
     case "newUser": openModal({type:"user", username:""}); return;
+    case "devSet": setDevice(el.dataset.id, {status: el.dataset.st}); return;
+    case "devEdit": openModal({type:"device", id: el.dataset.id}); return;
+    case "devSave": setDevice(el.dataset.id, {label: $("#dv-label").value, unit: $("#dv-unit").value}); return;
     case "editUser": openModal({type:"user", username:el.dataset.u}); return;
     case "saveUser": saveUserForm(el.dataset.new === "1"); return;
     case "addStaff":
@@ -3122,7 +3253,7 @@ document.addEventListener("change", function(e){
   if (e.target.id === "fy-sel" || e.target.id === "f-fy") { switchFy(e.target.value); return; }
   if (e.target.id === "t-endd") e.target.dataset.touched = "1";   // พยาบาลตั้งใจแก้เอง อย่าทับ
   if (["t-startd","t-start","t-endd","t-end"].indexOf(e.target.id) >= 0) { syncTxDates(); return; }
-  var map = {"f-unit":"unit","f-comp":"comp","f-status":"status","f-react":"react"};
+  var map = {"f-unit":"unit","f-comp":"comp","f-status":"status","f-react":"react","f-late":"late"};
   if (map[e.target.id]) { S.filter[map[e.target.id]] = e.target.value; S.limit = 40; paint(); }
 });
 
@@ -3195,6 +3326,20 @@ function startAutoSync(){
   });
   setInterval(syncPill, 60000);   // ให้ข้อความ "อัปเดตเมื่อ…" เดินตามเวลาจริง
 }
+
+/* ── ไม่มีการใช้งานนานเกินกำหนด → ออกจากระบบเอง (server ก็ตัดเซสชันเหมือนกัน) ── */
+S.lastAct = Date.now();
+["click","keydown","touchstart","input"].forEach(function(ev){
+  document.addEventListener(ev, function(){ S.lastAct = Date.now(); }, {passive:true, capture:true});
+});
+setInterval(function(){
+  if (!S.user || !LIVE) return;
+  var min = S.idleMin || 30;
+  if (Date.now() - (S.lastAct || 0) > min * 60000) {
+    logout();
+    toast("ออกจากระบบอัตโนมัติ — ไม่มีการใช้งานเกิน " + min + " นาที", true);
+  }
+}, 30000);
 
 (function boot(){
   // ล้าง token/แคชที่รุ่นก่อน 2.5 เคยเก็บไว้ถาวรใน localStorage
