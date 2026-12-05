@@ -481,7 +481,7 @@ td.nw{white-space:nowrap}
       ถ้าเปิดไฟล์นี้เดี่ยว ๆ จะทำงานเป็นตัวอย่างพร้อมข้อมูลจำลอง
    ═══════════════════════════════════════════════════════════ */
 /** ต้องตรงกับ APP_VERSION ในไฟล์ Code.gs — ถ้าไม่ตรงจะขึ้นแถบเตือนบนหน้าจอ */
-var UI_VERSION = "2.7";
+var UI_VERSION = "2.8";
 /**
  * รูปแบบข้อมูลที่หน้าเว็บนี้อ่านได้
  * 3 = รับข้อมูลทั้งชุดเป็นข้อความ JSON ก้อนเดียว
@@ -1179,7 +1179,7 @@ function applyBoot(d){
   if (d.idleMin) S.idleMin = Number(d.idleMin);
   if (d.pinMin) S.pinMin = Number(d.pinMin);
   S.lastSync = Date.now();
-  if (d.mustChangePin) S.modal = {type:"pin"};   // ยังใช้รหัสเริ่มต้น — ต้องเปลี่ยนก่อนจึงจะเห็นข้อมูล
+  if (d.mustChangePin) S.modal = {type:"pin", forced:true};   // ยังใช้รหัสเริ่มต้น — ต้องเปลี่ยนก่อนจึงจะเห็นข้อมูล
   saveCache();
 }
 /** เขียนแคชกลับเข้าสถานะแอป (ตอนเปิดแอปครั้งถัดไป) */
@@ -2105,8 +2105,9 @@ function devicesCard(){
   list.sort(function(a,b){ return (rank[a.status]||9) - (rank[b.status]||9); });
   var pend = list.filter(function(d){ return d.status === "PENDING"; }).length;
   var mine = deviceId();
+  var regOpen = ["เปิด","open","true","1","yes","on"].indexOf(String(cfg("deviceRegistration")||"").trim().toLowerCase()) >= 0;
   var btns = function(d){
-    return (d.status !== "APPROVED" ? '<button class="btn sm" data-act="devSet" data-id="'+esc(d.deviceId)+'" data-st="APPROVED">อนุมัติ</button> ' : '') +
+    return (d.status !== "APPROVED" && regOpen ? '<button class="btn sm" data-act="devSet" data-id="'+esc(d.deviceId)+'" data-st="APPROVED">อนุมัติ</button> ' : '') +
       (d.status !== "REVOKED" && d.deviceId !== mine ? '<button class="btn sm quiet" data-act="devSet" data-id="'+esc(d.deviceId)+'" data-st="REVOKED">เพิกถอน</button> ' : '') +
       '<button class="btn sm quiet" data-act="devEdit" data-id="'+esc(d.deviceId)+'">ตั้งชื่อ</button>';
   };
@@ -2116,6 +2117,10 @@ function devicesCard(){
   '<div class="card-b">' +
     '<div class="hint" style="margin-bottom:10px">เข้าระบบได้เฉพาะเครื่องที่อนุมัติแล้ว — ตรวจให้ตรงกับ "รหัสเครื่อง" ที่ขึ้นใต้ปุ่มเข้าสู่ระบบของเครื่องนั้น · ' +
       'ล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเบราว์เซอร์ต้องอนุมัติใหม่ · เพิกถอนแล้วเครื่องนั้นหลุดจากระบบทันที</div>' +
+    '<div class="alert '+(regOpen?"a-warn":"a-info")+'" style="margin-bottom:10px">'+ICON.alert+'<div>' +
+      (regOpen ? '<b>เปิดรับลงทะเบียนเครื่องใหม่อยู่</b> — อนุมัติเสร็จแล้วให้เจ้าของระบบปิดจากเมนู BloodSafe ในชีต'
+               : '<b>ปิดรับลงทะเบียนเครื่องใหม่</b> — เครื่องที่อนุมัติแล้วใช้ได้ตามเดิม · ถ้าต้องเพิ่มเครื่อง เจ้าของระบบเปิดได้จากเมนู BloodSafe ในชีต') +
+    '</div></div>' +
     (!list.length ? '<div class="empty">ยังไม่มีเครื่องลงทะเบียน</div>' :
     '<div class="rows narrow-only">' + list.map(function(d){
       var st = DEV_ST[d.status] || DEV_ST.PENDING;
@@ -2373,6 +2378,9 @@ function viewModal(){
       head(ICON.key, "เปลี่ยนรหัสผ่าน") +
       '<div class="modal-b">' +
         '<div class="hint" style="margin-bottom:10px">อย่างน้อย '+(S.pinMin||6)+' หลัก · ห้ามเลขซ้ำทั้งชุด (111111) หรือเลขเรียง (123456)</div>' +
+        (m.forced ? '' :
+          '<div class="field"><label for="p-old">รหัสผ่านเดิม</label>' +
+          '<input id="p-old" type="password" inputmode="numeric" autocomplete="current-password"></div>') +
         '<div class="field"><label for="p-new">รหัสผ่านใหม่</label>' +
           '<input id="p-new" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
         '<div class="field"><label for="p-new2">ยืนยันรหัสผ่านใหม่</label>' +
@@ -2729,7 +2737,7 @@ function doLogin(){
       applyBoot(D);
       S.page = (D.pages||["dash"])[0];
       busy(false); S.loginErr = ""; paint(); startAutoSync();
-      if (d.mustChangePin) { S.modal = {type:"pin"}; paint();
+      if (d.mustChangePin) { S.modal = {type:"pin", forced:true}; paint();
         toast("กรุณาตั้งรหัสผ่านใหม่อย่างน้อย " + (S.pinMin||6) + " หลักก่อนใช้งาน", true); }
     });
   }).catch(function(e){ busy(false); S.loginErr = e.message; S.loginDev = e.code === "DEVICE"; paint(); });
@@ -2849,6 +2857,7 @@ function saveTx(id, close){
     S.editBag = null;
     busy(false); paint();
     toast(close ? (reacted ? "ปิดถุงแล้ว — บันทึกปฏิกิริยาเข้าทะเบียนเฝ้าระวัง" : "ปิดถุงเลือดเรียบร้อย")
+          : (d && d.status === "DONE") ? "บันทึกการแก้ไขแล้ว (ถุงนี้ปิดแล้ว)"
                 : "บันทึกไว้แล้ว ยังให้เลือดไม่เสร็จ");
   }).catch(function(e){ busy(false); toast(e.message, true); });
 }
@@ -2872,8 +2881,13 @@ function savePin(){
   if (a.length < min) return toast("รหัสผ่านต้องมีอย่างน้อย " + min + " ตัว", true);
   if (a !== b) return toast("รหัสผ่านทั้งสองช่องไม่ตรงกัน", true);
   if (a === "1234") return toast("ห้ามใช้ 1234 เป็นรหัสผ่าน กรุณาตั้งรหัสใหม่", true);
+  var oldEl = $("#p-old"), payload = {pin:a};
+  if (oldEl) {
+    if (!oldEl.value) return toast("กรุณากรอกรหัสผ่านเดิม", true);
+    payload.oldPin = oldEl.value;
+  }
   busy(true);
-  rpc("changePin", {pin:a}).then(function(d){
+  rpc("changePin", payload).then(function(d){
     if (d && d.token) store("bs_token", d.token);   // token ใหม่ที่พ้นสถานะ "ต้องเปลี่ยนรหัส"
     busy(false); S.modal = null; paint(); toast("เปลี่ยนรหัสผ่านเรียบร้อย");
     refresh({});   // โหลดข้อมูลเต็ม (กรณีเพิ่งเปลี่ยนจากรหัสเริ่มต้น)
