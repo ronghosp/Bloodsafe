@@ -976,7 +976,11 @@ function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){
 function pad2(x){ return ("0"+x).slice(-2); }
 function nowLocal(){ var d=new Date();
   return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
-function fmtDate(iso){ if(!iso) return "—"; var d=String(iso).slice(0,10).split("-");
+/** ปีที่เกิน 2400 คือ พ.ศ. ที่หลุดเข้ามาในช่องวันที่ (เช่น 2569-12-08) → แปลงกลับเป็น ค.ศ. กันบวก 543 ซ้ำ */
+function normIso(s){ s = String(s==null?"":s);
+  var y = Number(s.slice(0,4));
+  return (y >= 2400 && s.charAt(4) === "-") ? (y-543) + s.slice(4) : s; }
+function fmtDate(iso){ if(!iso) return "—"; var d=normIso(iso).slice(0,10).split("-");
   return d.length<3 ? "—" : d[2]+"/"+d[1]+"/"+(Number(d[0])+543); }
 function fmtDT(iso){ return iso ? fmtDate(iso)+" "+String(iso).slice(11,16) : "—"; }
 function todayIso(){ var d=new Date();
@@ -1856,12 +1860,12 @@ function formTransfuse(b){
         '<div class="field"><label for="t-start">เริ่มให้เลือด</label>' +
           '<div class="dtpair">' +
             '<input id="t-startd" type="date" class="mono" aria-label="วันที่เริ่มให้เลือด" ' +
-              'value="'+esc(tx.startD || b.issuedAt.slice(0,10) || todayIso())+'">' +
+              'value="'+esc(normIso(tx.startD) || b.issuedAt.slice(0,10) || todayIso())+'">' +
             '<input id="t-start" type="time" class="mono" aria-label="เวลาเริ่มให้เลือด" value="'+esc(tx.start||"")+'">' +
           '</div><span class="hint" id="t-starthint"></span></div>' +
         '<div class="field"><label for="t-end">เลือดหมด</label>' +
           '<div class="dtpair">' +
-            '<input id="t-endd" type="date" class="mono" aria-label="วันที่เลือดหมด" value="'+esc(tx.endD||"")+'">' +
+            '<input id="t-endd" type="date" class="mono" aria-label="วันที่เลือดหมด" value="'+esc(normIso(tx.endD))+'">' +
             '<input id="t-end" type="time" class="mono" aria-label="เวลาเลือดหมด" value="'+esc(tx.end||"")+'">' +
           '</div>' +
           '<span class="hint" id="t-endhint">เว้นว่างไว้หากยังให้ไม่เสร็จ</span></div>' +
@@ -2602,10 +2606,10 @@ function viewModal(){
             '<div class="field"><label for="e-rbc">ลักษณะเม็ดเลือดแดง</label>' +
               '<select id="e-rbc">'+optKeep(cfg("rbcLook"), t.rbc)+'</select></div>' +
             '<div class="field"><label for="e-startDate">เริ่มให้เลือด</label><div class="dtpair">' +
-              '<input id="e-startDate" type="date" class="mono" value="'+esc(t.startD||"")+'">' +
+              '<input id="e-startDate" type="date" class="mono" value="'+esc(normIso(t.startD))+'">' +
               '<input id="e-startTime" type="time" class="mono" value="'+esc(t.start||"")+'"></div></div>' +
             '<div class="field"><label for="e-endDate">เลือดหมด</label><div class="dtpair">' +
-              '<input id="e-endDate" type="date" class="mono" value="'+esc(t.endD||"")+'">' +
+              '<input id="e-endDate" type="date" class="mono" value="'+esc(normIso(t.endD))+'">' +
               '<input id="e-endTime" type="time" class="mono" value="'+esc(t.end||"")+'"></div></div>' +
             '<div class="field"><label for="e-setLeft">transfusion set</label>' +
               '<input id="e-setLeft" value="'+esc(t.setLeft||"")+'"></div>' +
@@ -2843,8 +2847,8 @@ function saveTx(id, close){
     v1:checks[0], v2:checks[1], v3:checks[2], v4:checks[3],
     tempIn: $("#t-tempin").value, dx: $("#t-dx").value, volume: $("#t-vol").value,
     checker: $("#t-checker").value, giver: $("#t-giver").value,
-    startD: $("#t-startd").value, start: $("#t-start").value,
-    endD: $("#t-endd").value, end: $("#t-end").value,
+    startD: normIso($("#t-startd").value), start: $("#t-start").value,
+    endD: normIso($("#t-endd").value), end: $("#t-end").value,
     reaction: reacted, reactAt: reacted ? $("#t-rtime").value : "",
     symptoms: reacted ? [].slice.call(document.querySelectorAll(".v-sym:checked")).map(function(c){ return c.value; }) : [],
     actions:  reacted ? [].slice.call(document.querySelectorAll(".v-act:checked")).map(function(c){ return c.value; }) : [],
@@ -2964,8 +2968,8 @@ function saveEditBag(id){
       v1: !!checks[0], v2: !!checks[1], v3: !!checks[2], v4: !!checks[3],
       tempIn: v("e-tempIn"), dx: v("e-dx"), volume: v("e-volume"),
       checker: v("e-checker"), giver: v("e-giver"),
-      startDate: v("e-startDate"), startTime: v("e-startTime"),
-      endDate: v("e-endDate"), endTime: v("e-endTime"),
+      startDate: normIso(v("e-startDate")), startTime: v("e-startTime"),
+      endDate: normIso(v("e-endDate")), endTime: v("e-endTime"),
       reaction: reacted, reactAt: reacted ? v("e-reactAt") : "",
       symptoms: reacted ? [].slice.call(document.querySelectorAll(".e-sym:checked")).map(function(c){ return c.value; }) : [],
       actions:  reacted ? [].slice.call(document.querySelectorAll(".e-act:checked")).map(function(c){ return c.value; }) : [],
