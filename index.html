@@ -481,7 +481,7 @@ td.nw{white-space:nowrap}
       ถ้าเปิดไฟล์นี้เดี่ยว ๆ จะทำงานเป็นตัวอย่างพร้อมข้อมูลจำลอง
    ═══════════════════════════════════════════════════════════ */
 /** ต้องตรงกับ APP_VERSION ในไฟล์ Code.gs — ถ้าไม่ตรงจะขึ้นแถบเตือนบนหน้าจอ */
-var UI_VERSION = "2.8.1";
+var UI_VERSION = "2.8.2";
 /**
  * รูปแบบข้อมูลที่หน้าเว็บนี้อ่านได้
  * 3 = รับข้อมูลทั้งชุดเป็นข้อความ JSON ก้อนเดียว
@@ -711,8 +711,8 @@ var ROLE_PAGES = {
   hd:   ["dash","issue","transfuse","return","registry","react"]
 };
 var ROLE_ACTIONS = {
-  admin:["saveIssue","saveTransfusion","saveReturn","receiveReturn","adminWrite","addStaff","addPatient"],
-  lab:  ["saveIssue","receiveReturn","addStaff","addPatient"],
+  admin:["saveIssue","saveTransfusion","saveReturn","receiveReturn","adminWrite","addStaff","addPatient","exportCsv"],
+  lab:  ["saveIssue","receiveReturn","addStaff","addPatient","exportCsv"],
   ward: ["saveTransfusion","saveReturn","addStaff"],
   lr:   ["saveTransfusion","saveReturn","addStaff"],
   hd:   ["saveTransfusion","saveReturn","addStaff"]
@@ -2024,7 +2024,7 @@ function pageRegistry(){
   return '' +
   '<section class="card"><div class="card-h"><h2>ตัวกรอง</h2><div class="spacer"></div>' +
     '<button class="btn sm quiet" data-act="clearFilter">ล้าง</button>' +
-    '<button class="btn sm" data-act="exportCsv">'+ICON.down+' CSV</button></div>' +
+    (can("exportCsv") ? '<button class="btn sm" data-act="exportCsv">'+ICON.down+' CSV</button>' : '') + '</div>' +
   '<div class="card-b"><div class="filters">' +
     '<div class="field f-wide"><label for="f-q">ค้นหา ชื่อ / HN / Donor No.</label>' +
       '<input id="f-q" value="'+esc(f.q||"")+'" placeholder="พิมพ์เพื่อค้นหา" autocapitalize="none"></div>' +
